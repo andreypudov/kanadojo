@@ -1,46 +1,90 @@
-"""Convert kana to Hepburn romaji and compare typed answers."""
+"""Convert typed romaji to kana the way a Japanese IME does.
+
+Answers are checked by converting the keystrokes to kana and comparing with
+the word, as the macOS and Windows Japanese input methods would. Any spelling
+the IME accepts works (si/shi, tu/tsu, zya/jya/ja, xtu, thi), and readings
+that the IME would turn into other kana (koohii for コーヒー) do not.
+"""
 
 from __future__ import annotations
 
-BASE = {
-    "あ": "a", "い": "i", "う": "u", "え": "e", "お": "o",
-    "か": "ka", "き": "ki", "く": "ku", "け": "ke", "こ": "ko",
-    "さ": "sa", "し": "shi", "す": "su", "せ": "se", "そ": "so",
-    "た": "ta", "ち": "chi", "つ": "tsu", "て": "te", "と": "to",
-    "な": "na", "に": "ni", "ぬ": "nu", "ね": "ne", "の": "no",
-    "は": "ha", "ひ": "hi", "ふ": "fu", "へ": "he", "ほ": "ho",
-    "ま": "ma", "み": "mi", "む": "mu", "め": "me", "も": "mo",
-    "や": "ya", "ゆ": "yu", "よ": "yo",
-    "ら": "ra", "り": "ri", "る": "ru", "れ": "re", "ろ": "ro",
-    "わ": "wa", "ゐ": "i", "ゑ": "e", "を": "o", "ん": "n",
-    "が": "ga", "ぎ": "gi", "ぐ": "gu", "げ": "ge", "ご": "go",
-    "ざ": "za", "じ": "ji", "ず": "zu", "ぜ": "ze", "ぞ": "zo",
-    "だ": "da", "ぢ": "ji", "づ": "zu", "で": "de", "ど": "do",
-    "ば": "ba", "び": "bi", "ぶ": "bu", "べ": "be", "ぼ": "bo",
-    "ぱ": "pa", "ぴ": "pi", "ぷ": "pu", "ぺ": "pe", "ぽ": "po",
-    "ゔ": "vu",
-    "ぁ": "a", "ぃ": "i", "ぅ": "u", "ぇ": "e", "ぉ": "o",
-    "ゃ": "ya", "ゅ": "yu", "ょ": "yo", "ゎ": "wa", "ゕ": "ka", "ゖ": "ke",
+VOWELS = "aiueo"
+# Consonants that type っ when doubled (kk -> っk). Not n: nn types ん.
+DOUBLING = "bcdfghjklmpqrstvwxyz"
+
+# Five kana per prefix, for the vowels a, i, u, e, o.
+ROWS = {
+    "": "あ い う え お",
+    "k": "か き く け こ",
+    "s": "さ し す せ そ",
+    "t": "た ち つ て と",
+    "n": "な に ぬ ね の",
+    "h": "は ひ ふ へ ほ",
+    "m": "ま み む め も",
+    "y": "や い ゆ いぇ よ",
+    "r": "ら り る れ ろ",
+    "w": "わ うぃ う うぇ を",
+    "g": "が ぎ ぐ げ ご",
+    "z": "ざ じ ず ぜ ぞ",
+    "d": "だ ぢ づ で ど",
+    "b": "ば び ぶ べ ぼ",
+    "p": "ぱ ぴ ぷ ぺ ぽ",
+    "c": "か し く せ こ",
+    "q": "くぁ くぃ く くぇ くぉ",
+    "f": "ふぁ ふぃ ふ ふぇ ふぉ",
+    "v": "ゔぁ ゔぃ ゔ ゔぇ ゔぉ",
+    "x": "ぁ ぃ ぅ ぇ ぉ",
+    "l": "ぁ ぃ ぅ ぇ ぉ",
+    "sh": "しゃ し しゅ しぇ しょ",
+    "ch": "ちゃ ち ちゅ ちぇ ちょ",
+    "j": "じゃ じ じゅ じぇ じょ",
+    "ts": "つぁ つぃ つ つぇ つぉ",
+    "th": "てゃ てぃ てゅ てぇ てょ",
+    "dh": "でゃ でぃ でゅ でぇ でょ",
+    "tw": "とぁ とぃ とぅ とぇ とぉ",
+    "dw": "どぁ どぃ どぅ どぇ どぉ",
+    "wh": "うぁ うぃ う うぇ うぉ",
+}
+# Kana before a small ゃ ゅ ょ when typing <prefix>y<vowel>: kya -> きゃ.
+YOON_STEMS = {
+    "k": "き", "s": "し", "t": "ち", "n": "に", "h": "ひ", "m": "み",
+    "r": "り", "g": "ぎ", "z": "じ", "d": "ぢ", "b": "び", "p": "ぴ",
+    "j": "じ", "c": "ち", "f": "ふ", "v": "ゔ", "x": "", "l": "",
+}  # fmt: skip
+SMALL_Y = dict(zip(VOWELS, "ゃぃゅぇょ"))
+EXTRA = {
+    "wyi": "ゐ", "wye": "ゑ", "xn": "ん",
+    "xtu": "っ", "ltu": "っ", "xtsu": "っ", "ltsu": "っ",
+    "xwa": "ゎ", "lwa": "ゎ", "xka": "ゕ", "lka": "ゕ", "xke": "ゖ", "lke": "ゖ",
+    "-": "ー", "/": "・",
 }  # fmt: skip
 
-SMALL_Y = {"ゃ": "a", "ゅ": "u", "ょ": "o"}
-SMALL_VOWELS = {"ぁ": "a", "ぃ": "i", "ぅ": "u", "ぇ": "e", "ぉ": "o"}
-# Stems for vowel kana combined with a small vowel: ウィ -> wi, イェ -> ye.
-VOWEL_STEMS = {"う": "w", "い": "y"}
-VOWELS = "aiueo"
-# Kana after which ん is written n' to keep the reading unambiguous (kin'en).
-APOSTROPHE_AFTER_N = "あいうえおやゆよ"
 
-# Applied in order to both the typed answer and the expected reading, so
-# Kunrei-shiki spellings, macrons and IME-style input are all accepted.
-ALIASES = [
-    ("ā", "aa"), ("ī", "ii"), ("ū", "uu"), ("ē", "ee"), ("ō", "ou"),
-    ("'", ""), ("cch", "tch"), ("jy", "j"), ("oo", "ou"),
-    ("tsu", "tu"), ("fu", "hu"),
-    ("shi", "si"), ("sh", "sy"),
-    ("chi", "ti"), ("ch", "ty"),
-    ("ji", "zi"), ("j", "zy"),
+def _build_table() -> dict[str, str]:
+    table = {}
+    for prefix, kana in ROWS.items():
+        for vowel, piece in zip(VOWELS, kana.split()):
+            table[prefix + vowel] = piece
+    for prefix, stem in YOON_STEMS.items():
+        for vowel, small in SMALL_Y.items():
+            table.setdefault(prefix + "y" + vowel, stem + small)
+    table.update(EXTRA)
+    return table
+
+
+TABLE = _build_table()
+MAX_KEY = max(map(len, TABLE))
+
+# Spellings shown to the user, where several keystroke sequences type the
+# same kana. Every other kana uses the first spelling found in TABLE.
+PREFERRED = [
+    "shi", "chi", "tsu", "fu", "ji",
+    "sha", "shu", "she", "sho", "cha", "chu", "che", "cho",
+    "ja", "ju", "je", "jo", "wo", "di", "du", "xtu",
 ]  # fmt: skip
+SPELLING = {TABLE[keys]: keys for keys in PREFERRED}
+for _keys, _kana in TABLE.items():
+    SPELLING.setdefault(_kana, _keys)
 
 
 def is_kana(text: str) -> bool:
@@ -53,71 +97,83 @@ def to_hiragana(text: str) -> str:
     return "".join(chr(ord(c) - 0x60) if "ァ" <= c <= "ヶ" else c for c in text)
 
 
-def syllables(kana: str) -> list[tuple[str, str]]:
-    """Split kana into (kana, romaji) pieces: チェック -> チェ=che, ッ=k, ク=ku.
+def to_kana(romaji: str) -> str:
+    """Convert keystrokes to hiragana, left to right like an IME.
 
-    ッ maps to the consonant it doubles and ー to the vowel it lengthens.
+    nn and n' type ん, as does n before a consonant or at the end, so
+    konnichiha types こんいちは and こんにちは needs konnnichiha.
+    Letters that do not form kana are kept, so the result will not match.
+    """
+    out: list[str] = []
+    i = 0
+    while i < len(romaji):
+        c = romaji[i]
+        nxt = romaji[i + 1 : i + 2]
+        if c == "n":
+            if nxt in ("n", "'"):
+                out.append("ん")
+                i += 2
+                continue
+            if not nxt or nxt not in VOWELS + "y":
+                out.append("ん")
+                i += 1
+                continue
+        elif c in DOUBLING and nxt == c:
+            out.append("っ")
+            i += 1
+            continue
+
+        for size in range(MAX_KEY, 0, -1):
+            kana = TABLE.get(romaji[i : i + size])
+            if kana:
+                out.append(kana)
+                i += size
+                break
+        else:
+            out.append(c)
+            i += 1
+    return "".join(out)
+
+
+def matches(answer: str, kana: str) -> bool:
+    """Return True if typing answer into an IME produces kana."""
+    typed = answer.strip().lower().replace(" ", "")
+    target = to_hiragana(kana)
+    return to_kana(typed) == target
+
+
+def keystrokes(kana: str) -> list[tuple[str, str]]:
+    """Split kana into (kana, keys) pieces: チェック -> チェ=che, ッ=k, ク=ku.
+
+    ッ maps to the consonant it doubles, or xtu where nothing can be doubled.
+    ん maps to nn where a single n would join the next syllable.
     """
     hira = to_hiragana(kana)
-    pieces: list[tuple[str, str]] = []
-    pending_sokuon: list[int] = []
+    pieces: list[list[str]] = []
     i = 0
-
     while i < len(hira):
-        c = hira[i]
-        nxt = hira[i + 1] if i + 1 < len(hira) else ""
+        for size in (2, 1):
+            chunk = hira[i : i + size]
+            if len(chunk) == size and chunk in SPELLING:
+                pieces.append([kana[i : i + size], SPELLING[chunk]])
+                i += size
+                break
+        else:
+            raise ValueError(f"not kana: {kana[i]!r}")
 
-        if c == "・":
-            i += 1
-            continue
-        if c == "ー":
-            prev = pieces[-1][1] if pieces else ""
-            vowel = prev[-1] if prev and prev[-1] in VOWELS else ""
-            pieces.append((kana[i], vowel))
-            i += 1
-            continue
-        if c == "っ":
-            pending_sokuon.append(len(pieces))
-            pieces.append((kana[i], ""))
-            i += 1
-            continue
-
-        romaji = BASE[c]
-        step = 1
-        if nxt in SMALL_Y and c not in SMALL_Y and romaji.endswith("i"):
-            stem = romaji[:-1]
-            glide = "" if stem in ("sh", "ch", "j") else "y"
-            romaji = stem + glide + SMALL_Y[nxt]
-            step = 2
-        elif nxt in SMALL_VOWELS and c not in SMALL_VOWELS and c != "ん":
-            stem = romaji[:-1] or VOWEL_STEMS.get(c, "")
-            romaji = stem + SMALL_VOWELS[nxt]
-            step = 2
-        elif c == "ん" and nxt and nxt in APOSTROPHE_AFTER_N:
-            romaji = "n'"
-
-        for index in pending_sokuon:
-            if romaji.startswith("ch"):
-                double = "t"
-            elif romaji[0] not in VOWELS:
-                double = romaji[0]
-            else:
-                double = ""
-            pieces[index] = (pieces[index][0], double)
-        pending_sokuon.clear()
-
-        pieces.append((kana[i : i + step], romaji))
-        i += step
-
-    return pieces
+    following = ""
+    for piece in reversed(pieces):
+        char = to_hiragana(piece[0])
+        if char == "っ":
+            first = following[:1]
+            piece[1] = first if first and first in DOUBLING else "xtu"
+        elif char == "ん":
+            first = following[:1]
+            piece[1] = "nn" if first and first in VOWELS + "yn" else "n"
+        following = piece[1]
+    return [(piece, keys) for piece, keys in pieces]
 
 
-def to_romaji(kana: str) -> str:
-    return "".join(romaji for _, romaji in syllables(kana))
-
-
-def normalize(answer: str) -> str:
-    text = answer.strip().lower().replace(" ", "")
-    for old, new in ALIASES:
-        text = text.replace(old, new)
-    return text
+def typing(kana: str) -> str:
+    """Return one keystroke sequence that types kana: コーヒー -> ko-hi-."""
+    return "".join(keys for _, keys in keystrokes(kana))

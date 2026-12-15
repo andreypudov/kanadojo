@@ -3,8 +3,9 @@
 #+date: <2026-12-15 Tue>
 
 A command-line quiz for learning to read hiragana and katakana. It shows a
-kana-only word and you type its reading in romaji. The English translation is
-shown after you answer, or before with =--english=.
+kana-only word and you type it in romaji the way you would with the macOS or
+Windows Japanese input method (IME). The English translation is shown after you
+answer, or before with =--english=.
 
 * Setup
 
@@ -40,30 +41,39 @@ ln -s "$PWD/main.py" ~/bin/kanadojo
 Each round asks every word once, in random order. While answering:
 
 - type the romaji and press Enter
-- =?= gives up and shows the answer with a per-kana breakdown,
+- =?= gives up and shows the keystrokes with a per-kana breakdown,
   e.g. =チェ=che  ッ=(double k)  ク=ku=
 - =q= (or Ctrl-D) quits
 
 At the end of a round you see your score and the words you missed, and can
 start a new round or practice only the missed words.
 
-Common alternative spellings are accepted: Kunrei-shiki (=si=, =tu=, =zya=),
-IME style (=jya=), macrons (=kōhii=) and =n= without the apostrophe (=kinen=).
+An answer is correct when typing it into an IME would produce the word's kana.
+This follows the kana spelling, not the pronunciation:
+
+- any spelling the IME accepts works: =shi= or =si=, =tsu= or =tu=, =ja=,
+  =jya= or =zya=, =macchi=, =matti= or =maxtuti=
+- ー is typed with =-=: コーヒー is =ko-hi-=, not =koohii=
+- は is =ha= even when read /wa/: こんにちは is =konnnichiha=
+- を is =wo=, ぢ is =di=, づ is =du=
+- ん before a vowel, =y= or =n= needs =nn= or =n'=: きんえん is =kinnen=
+  or =kin'en=, because =kinen= types きねん, and こんにちは is =konnnichiha=,
+  because =konnichiha= types こんいちは
+- small kana on their own are typed with =x= or =l=: =xa=, =xtu=
+- katakana is typed the same way as hiragana
 
 * Dictionaries
 
 Dictionaries are UTF-8 CSV files, one per lesson, kept in =dictionaries/=:
 
 #+begin_src csv
-kana,english,romaji
-ねこ,cat,
-こんにちは,hello,konnichiwa
+kana,english
+ねこ,cat
+こんにちは,hello
 #+end_src
 
-- =kana= and =english= are required.
-- =romaji= is optional; leave it empty to generate the reading from the kana.
-  Use it where the reading differs from the spelling, such as the particle
-  は read as /wa/. The literal reading (=konnichiha=) is still accepted.
+- =kana= and =english= are required. Other columns are ignored.
+- The expected keystrokes come from the kana, so no romaji column is needed.
 - Rows with kanji or other non-kana characters, or without a translation, are
   skipped with a warning that shows the file and line.
 - Files saved from Excel or Numbers (UTF-8 with BOM) are supported.

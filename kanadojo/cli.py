@@ -20,7 +20,8 @@ DEFAULT_DICTIONARIES = Path(__file__).resolve().parent.parent / "dictionaries"
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="kanadojo",
-        description="Practice reading kana words. Type the romaji for each word.",
+        description="Practice reading kana words. Type each word as you would"
+        " with a Japanese IME.",
     )
     parser.add_argument(
         "dictionaries", nargs="*", type=Path, metavar="CSV",

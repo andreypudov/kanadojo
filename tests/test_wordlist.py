@@ -24,13 +24,11 @@ def test_warns_about_skipped_rows(tmp_path):
     assert "w.csv:3:" in warnings[1] and "no english" in warnings[1]
 
 
-def test_romaji_column_overrides_generated_reading(tmp_path):
-    path = write(
-        tmp_path / "w.csv",
-        "kana,english,romaji\nわたしは,I (topic),watashiwa\nねこ,cat,\n",
-    )
-    words, _ = load_words([path])
-    assert [w.romaji for w in words] == ["watashiwa", "neko"]
+def test_extra_columns_are_ignored(tmp_path):
+    path = write(tmp_path / "w.csv", "kana,english,notes\nねこ,cat,pet\n")
+    words, warnings = load_words([path])
+    assert [(w.kana, w.english) for w in words] == [("ねこ", "cat")]
+    assert warnings == []
 
 
 def test_directory_loads_all_csv_files(tmp_path):

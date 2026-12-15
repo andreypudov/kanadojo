@@ -6,7 +6,7 @@ import csv
 from dataclasses import dataclass
 from pathlib import Path
 
-from .romaji import is_kana, to_romaji
+from .romaji import is_kana
 
 REQUIRED_COLUMNS = ("kana", "english")
 
@@ -15,7 +15,6 @@ REQUIRED_COLUMNS = ("kana", "english")
 class Word:
     kana: str
     english: str
-    romaji: str
 
 
 class WordListError(Exception):
@@ -63,7 +62,6 @@ def load_words(paths: list[Path]) -> tuple[list[Word], list[str]]:
             for line, row in enumerate(rows, start=2):
                 kana = (row.get("kana") or "").strip()
                 english = (row.get("english") or "").strip()
-                romaji = (row.get("romaji") or "").strip().lower()
                 where = f"{path}:{line}"
 
                 if not kana and not english:
@@ -78,6 +76,6 @@ def load_words(paths: list[Path]) -> tuple[list[Word], list[str]]:
                     continue
 
                 seen.add((kana, english))
-                words.append(Word(kana, english, romaji or to_romaji(kana)))
+                words.append(Word(kana, english))
 
     return words, warnings

@@ -4,10 +4,10 @@ from __future__ import annotations
 
 import random
 
-from .romaji import normalize, syllables, to_romaji
+from .romaji import keystrokes, matches, typing
 from .wordlist import Word
 
-HELP = "Type the reading in romaji.  ? = give up   q = quit"
+HELP = "Type the word as you would with a Japanese IME.  ? = give up   q = quit"
 
 
 class Quit(Exception):
@@ -27,12 +27,10 @@ def read_answer() -> str:
 
 def breakdown(kana: str) -> str:
     parts = []
-    for piece, romaji in syllables(kana):
-        if piece in "っッ":
-            romaji = f"(double {romaji})" if romaji else "(pause)"
-        elif piece == "ー":
-            romaji = f"(long {romaji})"
-        parts.append(f"{piece}={romaji}")
+    for piece, keys in keystrokes(kana):
+        if piece in "っッ" and keys != "xtu":
+            keys = f"(double {keys})"
+        parts.append(f"{piece}={keys}")
     return "  ".join(parts)
 
 
@@ -43,20 +41,17 @@ def ask_word(word: Word, position: str, show_english: bool) -> bool:
         header += f"   ({word.english})"
     print(header)
 
-    # A romaji override (e.g. わたしは -> watashiwa) still accepts the literal
-    # kana reading, since that is what is being practiced.
-    accepted = {normalize(word.romaji), normalize(to_romaji(word.kana))}
-
+    keys = typing(word.kana)
     while True:
         answer = read_answer()
         if answer == "q":
             raise Quit
         if answer == "?":
-            print(f"  -> {word.romaji}   {word.english}")
+            print(f"  -> {keys}   {word.english}")
             print(f"     {breakdown(word.kana)}\n")
             return False
-        if normalize(answer) in accepted:
-            print(f"  Correct!  {word.romaji}   {word.english}\n")
+        if matches(answer, word.kana):
+            print(f"  Correct!  {keys}   {word.english}\n")
             return True
         print("  Try again.")
 
@@ -86,7 +81,7 @@ def print_summary(answered: int, missed: list[Word]) -> None:
     if missed:
         print("Missed:")
         for word in missed:
-            print(f"  {word.kana}   {word.romaji}   {word.english}")
+            print(f"  {word.kana}   {typing(word.kana)}   {word.english}")
     print()
 
 
