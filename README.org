@@ -1,0 +1,91 @@
+#+title: kanadojo
+#+author: Andrey Pudov
+#+date: <2026-12-15 Tue>
+
+A command-line quiz for learning to read hiragana and katakana. It shows a
+kana-only word and you type its reading in romaji. The English translation is
+shown after you answer, or before with =--english=.
+
+* Setup
+
+#+begin_src sh
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install --upgrade pip
+pip install -r requirements.txt
+pre-commit install
+#+end_src
+
+The tool itself has no dependencies and runs with any Python 3.9+, so it also
+works outside the virtual environment.
+
+* Run
+
+From the project directory:
+
+#+begin_src sh
+./main.py                                    # all files in dictionaries/
+./main.py dictionaries/lesson03.csv          # one lesson
+./main.py dictionaries/lesson0{3,4}.csv      # several lessons
+./main.py --english                          # show English up front
+#+end_src
+
+To run it from anywhere as =kanadojo=, symlink it into a directory on your
+=PATH=:
+
+#+begin_src sh
+ln -s "$PWD/main.py" ~/bin/kanadojo
+#+end_src
+
+Each round asks every word once, in random order. While answering:
+
+- type the romaji and press Enter
+- =?= gives up and shows the answer with a per-kana breakdown,
+  e.g. =チェ=che  ッ=(double k)  ク=ku=
+- =q= (or Ctrl-D) quits
+
+At the end of a round you see your score and the words you missed, and can
+start a new round or practice only the missed words.
+
+Common alternative spellings are accepted: Kunrei-shiki (=si=, =tu=, =zya=),
+IME style (=jya=), macrons (=kōhii=) and =n= without the apostrophe (=kinen=).
+
+* Dictionaries
+
+Dictionaries are UTF-8 CSV files, one per lesson, kept in =dictionaries/=:
+
+#+begin_src csv
+kana,english,romaji
+ねこ,cat,
+こんにちは,hello,konnichiwa
+#+end_src
+
+- =kana= and =english= are required.
+- =romaji= is optional; leave it empty to generate the reading from the kana.
+  Use it where the reading differs from the spelling, such as the particle
+  は read as /wa/. The literal reading (=konnichiha=) is still accepted.
+- Rows with kanji or other non-kana characters, or without a translation, are
+  skipped with a warning that shows the file and line.
+- Files saved from Excel or Numbers (UTF-8 with BOM) are supported.
+
+* Test
+
+#+begin_src sh
+pytest
+#+end_src
+
+* Check and format
+
+#+begin_src sh
+ruff check .
+ruff format .
+#+end_src
+
+=pre-commit= runs the same Ruff check and format hooks on each commit.
+
+* Clean
+
+#+begin_src sh
+deactivate
+rm -rf .venv
+#+end_src
