@@ -4,9 +4,14 @@ Answers are checked by converting the keystrokes to kana and comparing with
 the word, as the macOS and Windows Japanese input methods would. Any spelling
 the IME accepts works (si/shi, tu/tsu, zya/jya/ja, xtu, thi), and readings
 that the IME would turn into other kana (koohii for コーヒー) do not.
+
+A word may also contain Latin letters, typed as they are (Tシャツ is
+tshatsu), and 〜, which may be typed as ~ or left out.
 """
 
 from __future__ import annotations
+
+from functools import lru_cache
 
 VOWELS = "aiueo"
 # Consonants that type っ when doubled (kk -> っk). Not n: nn types ん.
@@ -87,9 +92,21 @@ for _keys, _kana in TABLE.items():
     SPELLING.setdefault(_kana, _keys)
 
 
-def is_kana(text: str) -> bool:
-    return bool(text) and all(
-        "ぁ" <= c <= "ゖ" or "ァ" <= c <= "ヶ" or c in "ー・" for c in text
+TILDE = "〜"
+
+
+def _is_kana_char(c: str) -> bool:
+    return "ぁ" <= c <= "ゖ" or "ァ" <= c <= "ヶ" or c in "ー・"
+
+
+def _is_latin(c: str) -> bool:
+    return c.isascii() and c.isalpha()
+
+
+def is_typeable(text: str) -> bool:
+    """Return True if text is kana, optionally with Latin letters and 〜."""
+    return any(_is_kana_char(c) for c in text) and all(
+        _is_kana_char(c) or _is_latin(c) or c == TILDE for c in text
     )
 
 
@@ -135,11 +152,49 @@ def to_kana(romaji: str) -> str:
     return "".join(out)
 
 
-def matches(answer: str, kana: str) -> bool:
-    """Return True if typing answer into an IME produces kana."""
+def _segments(word: str) -> tuple[tuple[str, str], ...]:
+    """Split a word into ("kana", hiragana), ("latin", letters) and ("tilde", "~")
+    runs: Tシャツ -> (latin, t), (kana, しゃつ)."""
+    segments: list[tuple[str, str]] = []
+    for c in word:
+        if c == TILDE:
+            segments.append(("tilde", "~"))
+            continue
+        kind = "latin" if _is_latin(c) else "kana"
+        text = c.lower() if kind == "latin" else to_hiragana(c)
+        if segments and segments[-1][0] == kind:
+            segments[-1] = (kind, segments[-1][1] + text)
+        else:
+            segments.append((kind, text))
+    return tuple(segments)
+
+
+@lru_cache(maxsize=4096)
+def _matches_segments(typed: str, segments: tuple[tuple[str, str], ...]) -> bool:
+    if not segments:
+        return not typed
+    (kind, text), rest = segments[0], segments[1:]
+    if kind == "tilde":
+        return _matches_segments(typed, rest) or (
+            typed.startswith("~") and _matches_segments(typed[1:], rest)
+        )
+    if kind == "latin":
+        return typed.startswith(text) and _matches_segments(typed[len(text) :], rest)
+    if not rest:
+        return to_kana(typed) == text
+    return any(
+        to_kana(typed[:end]) == text and _matches_segments(typed[end:], rest)
+        for end in range(1, len(typed) + 1)
+    )
+
+
+def matches(answer: str, word: str) -> bool:
+    """Return True if typing answer into an IME produces word.
+
+    Latin letters in word must be typed as they are; 〜 may be typed as ~.
+    """
     typed = answer.strip().lower().replace(" ", "")
-    target = to_hiragana(kana)
-    return to_kana(typed) == target
+    return _matches_segments(typed, _segments(word))
 
 
 def keystrokes(kana: str) -> list[tuple[str, str]]:
@@ -147,11 +202,19 @@ def keystrokes(kana: str) -> list[tuple[str, str]]:
 
     ッ maps to the consonant it doubles, or xtu where nothing can be doubled.
     ん maps to nn where a single n would join the next syllable.
+    Latin letters map to themselves; 〜 is left out, as it need not be typed.
     """
     hira = to_hiragana(kana)
     pieces: list[list[str]] = []
     i = 0
     while i < len(hira):
+        if hira[i] == TILDE:
+            i += 1
+            continue
+        if _is_latin(hira[i]):
+            pieces.append([kana[i], kana[i].lower()])
+            i += 1
+            continue
         for size in (2, 1):
             chunk = hira[i : i + size]
             if len(chunk) == size and chunk in SPELLING:

@@ -1,6 +1,6 @@
 import pytest
 
-from kanadojo.wordlist import WordListError, load_words
+from kanadojo.wordlist import WordListError, load_words, parse_answers
 
 
 def write(path, text, encoding="utf-8"):
@@ -50,3 +50,35 @@ def test_invalid_utf8_is_an_error(tmp_path):
     path.write_bytes("ねこ,cat\n".encode("shift_jis"))
     with pytest.raises(WordListError, match="UTF-8"):
         load_words([path])
+
+
+@pytest.mark.parametrize(
+    ("kana", "answers"),
+    [
+        ("ねこ", ("ねこ",)),
+        ("〜ねんせい", ("〜ねんせい",)),
+        ("～えん", ("〜えん",)),
+        ("（〜を）おねがいします", ("おねがいします",)),
+        ("(〜を)ください", ("ください",)),
+        ("なん/なに", ("なん", "なに")),
+        ("なん／なに", ("なん", "なに")),
+        ("Tシャツ", ("Tシャツ",)),
+    ],
+)
+def test_parse_answers(kana, answers):
+    assert parse_answers(kana) == answers
+
+
+@pytest.mark.parametrize(
+    "kana", ["猫", "あまり＋negative", "OK", "〜", "なん/", "（〜を）", "ね こ"]
+)
+def test_parse_answers_rejects_untypeable_entries(kana):
+    assert parse_answers(kana) is None
+
+
+def test_word_keeps_notation_for_display(tmp_path):
+    path = write(tmp_path / "w.csv", "（〜を）ください,please give me\n")
+    words, warnings = load_words([path])
+    assert warnings == []
+    assert words[0].kana == "（〜を）ください"
+    assert words[0].answers == ("ください",)

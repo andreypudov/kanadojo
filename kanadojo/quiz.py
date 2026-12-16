@@ -34,6 +34,11 @@ def breakdown(kana: str) -> str:
     return "  ".join(parts)
 
 
+def answer_keys(word: Word) -> str:
+    """Keystrokes for each alternative: なん/なに -> nann / nani."""
+    return " / ".join(typing(answer) for answer in word.answers)
+
+
 def ask_word(word: Word, position: str, show_english: bool) -> bool:
     """Return True if answered correctly, False if the user gave up."""
     header = f"[{position}]  {word.kana}"
@@ -41,16 +46,18 @@ def ask_word(word: Word, position: str, show_english: bool) -> bool:
         header += f"   ({word.english})"
     print(header)
 
-    keys = typing(word.kana)
+    keys = answer_keys(word)
     while True:
         answer = read_answer()
         if answer == "q":
             raise Quit
         if answer == "?":
             print(f"  -> {keys}   {word.english}")
-            print(f"     {breakdown(word.kana)}\n")
+            for expected in word.answers:
+                print(f"     {breakdown(expected)}")
+            print()
             return False
-        if matches(answer, word.kana):
+        if any(matches(answer, expected) for expected in word.answers):
             print(f"  Correct!  {keys}   {word.english}\n")
             return True
         print("  Try again.")
@@ -81,7 +88,7 @@ def print_summary(answered: int, missed: list[Word]) -> None:
     if missed:
         print("Missed:")
         for word in missed:
-            print(f"  {word.kana}   {typing(word.kana)}   {word.english}")
+            print(f"  {word.kana}   {answer_keys(word)}   {word.english}")
     print()
 
 

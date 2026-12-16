@@ -3,16 +3,38 @@
 from __future__ import annotations
 
 import csv
+import re
 from dataclasses import dataclass
 from pathlib import Path
 
-from .romaji import is_kana
+from .romaji import TILDE, is_typeable
+
+# A note in brackets, which is shown but not typed: （〜を）ください.
+NOTE = re.compile(r"[（(][^）)]*[）)]")
+# Separates alternative words, any of which is accepted: なん/なに.
+ALTERNATIVES = re.compile(r"[/／]")
+# Wave dashes that dictionaries use for 〜.
+TILDES = str.maketrans({"～": TILDE, "~": TILDE})
 
 
 @dataclass(frozen=True)
 class Word:
-    kana: str
+    kana: str  # as written in the dictionary, and shown in the quiz
     english: str
+    answers: tuple[str, ...]  # what to type, one per alternative
+
+
+def parse_answers(kana: str) -> tuple[str, ...] | None:
+    """Return the typeable words in a dictionary entry, or None if there is
+    one with characters that cannot be typed.
+
+    （〜を）おねがいします -> おねがいします, なん/なに -> なん, なに.
+    """
+    text = NOTE.sub("", kana.translate(TILDES))
+    answers = tuple(part.strip() for part in ALTERNATIVES.split(text))
+    if not all(is_typeable(answer) for answer in answers):
+        return None
+    return answers
 
 
 class WordListError(Exception):
@@ -57,8 +79,9 @@ def load_words(paths: list[Path]) -> tuple[list[Word], list[str]]:
 
                 if not kana and not english:
                     continue
-                if not is_kana(kana):
-                    warnings.append(f"{where}: skipped {kana!r} (not kana only)")
+                answers = parse_answers(kana)
+                if answers is None:
+                    warnings.append(f"{where}: skipped {kana!r} (not kana)")
                     continue
                 if not english:
                     warnings.append(f"{where}: skipped {kana!r} (no english)")
@@ -67,6 +90,6 @@ def load_words(paths: list[Path]) -> tuple[list[Word], list[str]]:
                     continue
 
                 seen.add((kana, english))
-                words.append(Word(kana, english))
+                words.append(Word(kana, english, answers))
 
     return words, warnings

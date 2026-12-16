@@ -99,3 +99,37 @@ def test_accepts_ime_spellings(typed, kana):
 )
 def test_rejects_what_an_ime_would_not_type(typed, kana):
     assert not matches(typed, kana)
+
+
+@pytest.mark.parametrize(
+    ("typed", "word"),
+    [
+        ("tshatsu", "Tシャツ"),
+        ("Tsyatu", "Tシャツ"),
+        ("nensei", "〜ねんせい"),
+        ("~nennsei", "〜ねんせい"),
+        ("san", "〜さん"),
+        ("~san", "〜さん"),
+    ],
+)
+def test_accepts_latin_letters_and_optional_tilde(typed, word):
+    assert matches(typed, word)
+
+
+@pytest.mark.parametrize(
+    ("typed", "word"),
+    [
+        ("shatsu", "Tシャツ"),  # the T must be typed
+        ("teshatsu", "Tシャツ"),
+        ("nesei", "〜ねんせい"),
+        ("~~san", "〜さん"),
+    ],
+)
+def test_rejects_wrong_latin_letters_and_tildes(typed, word):
+    assert not matches(typed, word)
+
+
+def test_typing_keeps_latin_letters_and_drops_tilde():
+    assert typing("Tシャツ") == "tshatsu"
+    assert typing("〜ねんせい") == "nensei"
+    assert keystrokes("Tシャツ") == [("T", "t"), ("シャ", "sha"), ("ツ", "tsu")]
