@@ -67,12 +67,12 @@ This follows the kana spelling, not the pronunciation:
 Dictionaries are UTF-8 CSV files, one per lesson, kept in =dictionaries/=:
 
 #+begin_src csv
-kana,english
 ねこ,cat
 こんにちは,hello
 #+end_src
 
-- =kana= and =english= are required. Other columns are ignored.
+- There is no header row. The first column is the kana, the second the
+  English translation. Other columns are ignored.
 - The expected keystrokes come from the kana, so no romaji column is needed.
 - Rows with kanji or other non-kana characters, or without a translation, are
   skipped with a warning that shows the file and line.
